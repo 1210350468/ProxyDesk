@@ -21,6 +21,7 @@
       <nav class="nav">
         <button class="nav-item active" data-page="overview"><span>◈</span> 总览</button>
         <button class="nav-item" data-page="gemini"><span>✦</span> Gemini 账号</button>
+        <button class="nav-item" data-page="ultra"><span>◇</span> Ultra 权益</button>
         <button class="nav-item" data-page="search"><span>⌕</span> 联网搜索</button>
         <button class="nav-item" data-page="connect"><span>↗</span> API 管理</button>
         <button class="nav-item" data-page="codex"><span>⌘</span> Scoped Codex</button>
@@ -29,7 +30,7 @@
 
       <div class="sidebar-footer">
         <div class="mini-status"><span class="dot" id="sidebar-search-dot"></span><span>Search MCP :8321</span></div>
-        <div class="version">ProxyDesk 1.14.1</div>
+        <div class="version">ProxyDesk 1.16.0</div>
       </div>
     </aside>
 
@@ -245,6 +246,74 @@
             <button class="button primary" data-nav-target="connect">打开 API 管理</button>
           </article>
         </div>
+      </section>
+
+      <section class="page" id="page-ultra">
+        <article class="card">
+          <div class="card-header"><div><div class="eyebrow">AGENT GATEWAY</div><h2>Agent 统一资源服务</h2></div><button class="button ghost" id="agent-refresh">刷新任务</button></div>
+          <p class="muted" id="agent-info">等待查询</p>
+          <div class="button-row"><button class="button primary small" id="agent-copy-mcp">复制 MCP 配置</button><button class="button ghost small" data-install-agent-skill="agents">安装通用 Skill</button><button class="button ghost small" data-install-agent-skill="codex">安装 Codex Skill</button><button class="button ghost small" data-install-agent-skill="claude">安装 Claude Code Skill</button></div>
+          <p class="muted" id="agent-install-status" aria-live="polite"></p>
+          <h3>原生创作服务 · StudioWright</h3>
+          <p class="muted" id="studio-status">等待查询</p>
+          <div class="button-row"><button class="button ghost small" id="studio-install">安装 StudioWright</button><button class="button primary small" data-studio-login="flow">Chrome 登录 Flow</button><button class="button ghost small" data-studio-login="music">Chrome 登录 Flow Music</button><button class="button ghost small" id="studio-refresh">检查登录资料</button></div>
+          <p class="muted">首次登录使用独立 Chrome 资料，生成任务复用同一登录环境。请按顺序登录两个服务，完成后关闭授权窗口。</p>
+          <h3>Agent 资产任务</h3><div id="agent-task-list">等待查询</div>
+        </article>
+        <article class="card">
+          <div class="card-header"><div><div class="eyebrow">GOOGLE AI ULTRA</div><h2>账号与云端资源</h2></div><button class="button ghost" id="ultra-refresh">刷新真实额度</button></div>
+          <p class="muted" id="ultra-identity">等待查询账号</p>
+          <div class="grid three">
+            <div><div class="eyebrow">剩余算力 CU</div><h2 id="ultra-balance">查询中</h2></div>
+            <div><div class="eyebrow">每小时消耗 CU</div><h2 id="ultra-rate">查询中</h2></div>
+            <div><div class="eyebrow">活动实例</div><h2 id="ultra-assignments">查询中</h2></div>
+          </div>
+          <p class="muted" id="ultra-usage-status" aria-live="polite"></p>
+        </article>
+        <div class="grid two gemini-tools">
+          <article class="card">
+            <div class="card-header"><div><div class="eyebrow">COLAB CLI</div><h2>GPU 运行环境</h2></div></div>
+            <label class="form-label" for="ultra-session">运行环境名称</label>
+            <input class="input" id="ultra-session" value="research" />
+            <label class="form-label" for="ultra-gpu">计算设备</label>
+            <select class="select full" id="ultra-gpu"><option>L4</option><option>T4</option><option>A100</option><option>H100</option><option>G4</option><option>CPU</option></select>
+            <div class="button-row"><button class="button primary small" data-ultra-action="new">创建实例</button><button class="button ghost small" data-ultra-action="status">查看详情</button><button class="button ghost small" data-ultra-action="stop">释放实例</button></div>
+            <p class="muted">创建实例会消耗 Colab 额度，释放实例后停止该实例的消耗。</p>
+            <pre class="code-block" id="ultra-action-output" aria-live="polite">等待操作</pre>
+            <h3>活动运行环境</h3><pre class="code-block" id="ultra-sessions">等待查询</pre>
+          </article>
+          <article class="card">
+            <div class="card-header"><div><div class="eyebrow">CLOUD BILLING</div><h2>Google Cloud 赠金</h2></div></div>
+            <p id="ultra-billing" class="muted">等待查询结算账户</p>
+            <div class="button-row"><button class="button primary small" data-ultra-benefit="benefits">领取权益 / 自动应用赠金</button><button class="button ghost small" data-ultra-benefit="cloud">Cloud Billing</button><button class="button ghost small" data-ultra-benefit="aiStudio">AI Studio</button></div>
+            <h3>本地命令行调用</h3>
+            <pre class="code-block" id="ultra-cli-example">node scripts/colab.mjs usage
+node scripts/colab.mjs sessions
+node scripts/colab.mjs new -s research --gpu L4
+node scripts/colab.mjs exec -s research -f /mnt/d/coding/train.py
+node scripts/colab.mjs stop -s research</pre>
+            <button class="button ghost small" id="ultra-copy-cli">复制命令</button>
+          </article>
+        </div>
+        <article class="card">
+          <div class="card-header"><div><div class="eyebrow">GOOGLE SERVICES</div><h2>会员服务入口</h2></div></div>
+          <p class="muted">在已登录 Google 账号的 MuMu 浏览器中打开对应服务，实际权限和赠金状态以服务页面为准。</p>
+          <div class="grid three">
+            <div><div class="eyebrow">FLOW · 视频和图片</div><h2 id="ultra-flow-balance">等待查询</h2><p class="muted">套餐额度 25,000 积分/月</p><p class="muted" id="ultra-flow-detail">打开账户页面以读取余额。</p><button class="button primary small" data-ultra-benefit="flow">打开 Flow</button><pre class="code-block" id="ultra-flow-history">暂无余额记录</pre></div>
+            <div><div class="eyebrow">FLOW MUSIC · 音乐</div><h2 id="ultra-music-balance">等待查询</h2><p class="muted">套餐额度 30,000 积分/月</p><p class="muted" id="ultra-music-detail">打开账户页面以读取余额。</p><button class="button primary small" data-ultra-benefit="music">打开 Flow Music</button><button class="button ghost small" data-ultra-benefit="musicSettings">账户设置</button><pre class="code-block" id="ultra-music-history">暂无余额记录</pre></div>
+            <div><div class="eyebrow">PROJECT GENIE · 世界生成</div><h2 id="ultra-genie-balance">等待查询</h2><p class="muted" id="ultra-genie-detail">生成和探索交互式世界。</p><button class="button primary small" data-ultra-benefit="genie">打开 Project Genie</button></div>
+          </div>
+          <p class="muted">余额记录来自每次真实查询，变化量为两次查询之间的净变化。</p>
+          <div class="button-row"><button class="button ghost" data-ultra-benefit="colab">Colab</button><button class="button ghost" data-ultra-benefit="gemini">Gemini</button><button class="button ghost" data-ultra-benefit="drive">Google Drive</button><button class="button ghost" data-ultra-benefit="notebooklm">NotebookLM</button><button class="button ghost" data-ultra-benefit="firebase">Firebase Studio</button><button class="button ghost" data-ultra-benefit="skills">Google Skills</button><button class="button ghost" data-ultra-benefit="payments">Google Payments</button><button class="button ghost" data-ultra-benefit="one">Google One</button></div>
+        </article>
+        <article class="card">
+          <div class="card-header"><div><div class="eyebrow">GAME ASSETS · FLOW MUSIC</div><h2>游戏配乐任务</h2></div><button class="button ghost" id="asset-refresh">刷新任务列表</button></div>
+          <p class="muted">通过 MuMu 中的 Flow Music 会员创作纯音乐，保存任务、生成会话和 MP3 文件。提交将消耗会员积分。</p>
+          <label class="form-label" for="asset-name">资产名称</label><input class="input" id="asset-name" placeholder="例如：天锋门山门配乐" />
+          <label class="form-label" for="asset-prompt">声音描述</label><textarea id="asset-prompt" class="textarea" rows="4" placeholder="乐器、风格、速度、氛围、循环需求"></textarea>
+          <div class="button-row"><button class="button primary small" id="asset-create">添加任务</button></div>
+          <p class="muted" id="asset-status" aria-live="polite"></p><div id="asset-task-list"></div>
+        </article>
       </section>
 
       <section class="page" id="page-search">

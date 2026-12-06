@@ -1,6 +1,6 @@
 {
   "name": "proxydesk",
-  "version": "1.15.1",
+  "version": "1.16.0",
   "description": "Windows desktop manager for AGY CLI, Google accounts, local AI providers and research workflows.",
   "type": "module",
   "main": "src/main.js",
@@ -37,6 +37,7 @@
     "files": [
       "src/**/*",
       "scripts/**/*",
+      "skills/**/*",
       "assets/**/*",
       "package.json"
     ],

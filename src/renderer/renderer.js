@@ -97,6 +97,7 @@ const councilProviderLabels = {
 const pageMeta = {
   overview: ['本地 AI 代理控制中心', '统一控制 Antigravity、Gemini Web、AsterBridge、搜索工具、隔离 Codex 和多智能体研究空间。'],
   gemini: ['Gemini 账号管理', '管理 Google 授权、账号启用状态、真实模型额度和 Claude Code 的模型选择。'],
+  ultra: ['Google AI Ultra 权益', '查询 Colab 算力额度、管理 GPU 运行环境、访问 Cloud 赠金和会员服务。'],
   search: ['联网搜索', '把 Antigravity Gemini 的 Google Search grounding 暴露成 HTTP 与 MCP 工具。'],
   connect: ['API 管理', '统一管理连接地址、模型列表、可查看的独立 API Key、调用次数和客户端配置。'],
   codex: ['Scoped Codex', '为单个 Codex 子进程临时挂载本地 API 和 Search MCP，不改全局配置。'],
@@ -127,6 +128,124 @@ function navigate(page) {
   $('page-title').textContent = pageMeta[page][0];
   $('page-subtitle').textContent = pageMeta[page][1];
   $('back-overview').classList.toggle('visible', page !== 'overview');
+  if (page === 'ultra') refreshUltra();
+}
+
+async function refreshUltra() {
+  const button = $('ultra-refresh');
+  if (button.disabled) return;
+  button.disabled = true;
+  const show = async (id, getter, render) => {
+    $(id).textContent = '查询中…';
+    try { $(id).textContent = render(await getter()); }
+    catch (error) { $(id).textContent = `查询失败：${error.message}`; }
+  };
+  $('ultra-balance').textContent = '查询中';
+  $('ultra-rate').textContent = '查询中';
+  $('ultra-assignments').textContent = '查询中';
+  await Promise.all([
+    show('ultra-identity', api.getUltraIdentity, data => `Colab OAuth 账号：${data.email}`),
+    show('ultra-usage-status', api.getColabUsage, data => {
+      $('ultra-balance').textContent = data.balance.toLocaleString();
+      $('ultra-rate').textContent = data.rate.toLocaleString();
+      $('ultra-assignments').textContent = data.assignments.toLocaleString();
+      return `最近查询：${new Date(data.checkedAt).toLocaleString()}`;
+    }),
+    show('ultra-sessions', api.getColabSessions, output => output),
+    show('ultra-billing', api.getCloudBillingAccounts, accounts => accounts.length ? accounts.map(account => `${account.displayName || account.name} · ${account.open ? '已启用' : '已关闭'}`).join('；') : '当前 OAuth 账号没有可访问的 Cloud Billing 账户。请在权益页面完成结算账户设置后领取赠金。'),
+    refreshCreativeBalances(), refreshGameAssets(), refreshAgentGateway(), refreshStudioStatus()
+  ]);
+  button.disabled = false;
+}
+
+async function refreshCreativeBalances() {
+  const names = ['flow', 'music', 'genie'];
+  for (const name of names) $('ultra-' + name + '-detail').textContent = '查询中…';
+  try {
+    const result = await api.getCreativeBalances();
+    for (const name of names) {
+      const data = result[name];
+      const detail = $('ultra-' + name + '-detail');
+      const balance = $('ultra-' + name + '-balance');
+      if (data.error) { balance.textContent = '未取得余额'; detail.textContent = data.error; continue; }
+      balance.textContent = name === 'genie' ? data.membership : `${data.balance.toLocaleString()} 积分`;
+      detail.textContent = [data.membership, data.reset, `查询时间：${new Date(data.checkedAt).toLocaleString()}`].filter(Boolean).join(' · ');
+      if (name !== 'genie') {
+        const history = data.history || [];
+        $('ultra-' + name + '-history').textContent = history.map((row, i) => {
+          const change = i ? row.balance - history[i - 1].balance : null;
+          return `${new Date(row.checkedAt).toLocaleString()}  ${row.balance.toLocaleString()}${change === null ? '' : `  (${change >= 0 ? '+' : ''}${change})`}`;
+        }).join('\n') || '暂无余额记录';
+      }
+    }
+  } catch (error) {
+    for (const name of names) { $('ultra-' + name + '-balance').textContent = '查询失败'; $('ultra-' + name + '-detail').textContent = error.message; }
+  }
+}
+
+async function refreshGameAssets() {
+  const list = $('asset-task-list');
+  const labels = { queued: '等待执行', submitting: '提交待确认', submitted: '生成中', ready: '生成完成', downloading: '下载中', downloaded: '已保存', failed: '生成失败' };
+  try {
+    const tasks = await api.listGameAssets();
+    list.replaceChildren();
+    for (const task of tasks) {
+      const card = document.createElement('article'); card.className = 'card';
+      const heading = document.createElement('h3'); heading.textContent = task.name;
+      const detail = document.createElement('p'); detail.className = 'muted';
+      detail.textContent = `${labels[task.status] || task.status}${task.progress === undefined ? '' : ` · ${task.progress}%`}${task.bytes ? ` · ${(task.bytes / 1048576).toFixed(2)} MB` : ''}`;
+      const prompt = document.createElement('p'); prompt.className = 'muted'; prompt.textContent = task.prompt;
+      const row = document.createElement('div'); row.className = 'button-row';
+      const actions = { queued: [['submit','提交生成']], submitted: [['refresh','查询结果']], ready: [['download','下载 MP3']], downloading: [['collect','收取下载文件']], downloaded: [['open','打开成品位置']] }[task.status] || [];
+      for (const [action,label] of actions) {
+        const button = document.createElement('button'); button.className = 'button ghost small'; button.textContent = label;
+        button.addEventListener('click', async () => {
+          button.disabled = true;
+          $('asset-status').textContent = `正在执行：${label}`;
+          try {
+            if (action === 'open') await api.openGameAssetOutput(task.id);
+            else await api.gameAssetAction(action, task.id);
+            $('asset-status').textContent = '操作完成';
+          } catch (error) { $('asset-status').textContent = error.message; toast(error.message, true); }
+          finally { await refreshGameAssets(); }
+        });
+        row.append(button);
+      }
+      card.append(heading,detail,prompt,row); list.append(card);
+    }
+    if (!tasks.length) list.textContent = '暂无资产任务';
+  } catch (error) { list.textContent = `读取任务失败：${error.message}`; }
+}
+
+async function refreshAgentGateway() {
+  const list = $('agent-task-list');
+  try {
+    const [info,tasks] = await Promise.all([api.getAgentGatewayInfo(),api.listAgentTasks()]);
+    $('agent-info').textContent = `${info.running ? '运行中' : '未启动'} · HTTP ${info.baseUrl} · MCP ${info.mcpUrl}`;
+    list.replaceChildren();
+    const labels = {queued:'等待执行',submitting:'提交中',submitted:'生成中',completed:'已完成',blocked:'需要处理',failed:'生成失败',cancelled:'已取消'};
+    for (const task of [...tasks].reverse()) {
+      const card = document.createElement('article'); card.className = 'card';
+      const title = document.createElement('h3'); title.textContent = `${task.request.project} · ${task.request.name}`;
+      const detail = document.createElement('p'); detail.className = 'muted'; detail.textContent = `${task.request.kind} · ${labels[task.status] || task.status} · ${task.id}${task.progress !== undefined ? ` · ${task.progress}%` : ''}`;
+      const note = document.createElement('p'); note.className = 'muted'; note.textContent = task.error || task.output || task.request.prompt;
+      card.append(title,detail,note);
+      if (task.status === 'queued') {
+        const button = document.createElement('button'); button.className='button ghost small'; button.textContent='取消任务';
+        button.addEventListener('click', async () => { try { await api.cancelAgentTask(task.id); await refreshAgentGateway(); } catch (error) { toast(error.message,true); } });
+        card.append(button);
+      }
+      list.append(card);
+    }
+    if (!tasks.length) list.textContent = '暂无 Agent 任务';
+  } catch (error) { list.textContent = `查询失败：${error.message}`; }
+}
+
+async function refreshStudioStatus() {
+  try {
+    const status = await api.getStudioStatus();
+    $('studio-status').textContent = `${status.version} · ${status.profile} · ${status.signInReported ? '已检测到 Chrome 登录资料，服务授权以实际调用为准' : '需要首次登录'}`;
+  } catch (error) { $('studio-status').textContent = `无法查询 StudioWright：${error.message}`; }
 }
 
 function updateStatusPill(id, running) {
@@ -2144,6 +2263,63 @@ async function resumeSwarmRun(runId) {
 document.querySelectorAll('.nav-item').forEach((button) => button.addEventListener('click', () => navigate(button.dataset.page)));
 document.querySelectorAll('[data-nav-target]').forEach((button) => button.addEventListener('click', () => navigate(button.dataset.navTarget)));
 $('back-overview').addEventListener('click', () => navigate('overview'));
+
+$('ultra-refresh').addEventListener('click', refreshUltra);
+$('agent-refresh').addEventListener('click', refreshAgentGateway);
+$('studio-refresh').addEventListener('click', refreshStudioStatus);
+$('studio-install').addEventListener('click', async () => {
+  const button = $('studio-install'); button.disabled = true;
+  $('studio-status').textContent = '正在安装 StudioWright';
+  try { await api.installStudio(); await refreshStudioStatus(); }
+  catch (error) { $('studio-status').textContent = error.message; }
+  finally { button.disabled = false; }
+});
+document.querySelectorAll('[data-studio-login]').forEach(button => button.addEventListener('click', async () => {
+  try { await api.loginStudio(button.dataset.studioLogin); $('studio-status').textContent = '已启动 Chrome 登录，请完成授权后检查登录资料'; }
+  catch (error) { toast(error.message,true); }
+}));
+$('agent-copy-mcp').addEventListener('click', async () => {
+  try { await api.copyText(JSON.stringify(await api.getAgentMcpConfig(),null,2)); toast('已复制本机 MCP 配置，请妥善保管访问密钥'); }
+  catch (error) { toast(error.message,true); }
+});
+document.querySelectorAll('[data-install-agent-skill]').forEach(button => button.addEventListener('click', async () => {
+  try { $('agent-install-status').textContent = `已安装：${await api.installAgentSkill(button.dataset.installAgentSkill)}`; }
+  catch (error) { toast(error.message,true); }
+}));
+$('asset-refresh').addEventListener('click', refreshGameAssets);
+$('asset-create').addEventListener('click', async () => {
+  $('asset-create').disabled = true;
+  try {
+    await api.createGameAsset({ name: $('asset-name').value, prompt: $('asset-prompt').value });
+    $('asset-name').value = ''; $('asset-prompt').value = '';
+    $('asset-status').textContent = '任务已添加';
+    await refreshGameAssets();
+  } catch (error) { $('asset-status').textContent = error.message; toast(error.message,true); }
+  finally { $('asset-create').disabled = false; }
+});
+$('ultra-copy-cli').addEventListener('click', async () => {
+  await api.copyText($('ultra-cli-example').textContent);
+  toast('已复制 Colab 命令');
+});
+document.querySelectorAll('[data-ultra-benefit]').forEach(button => button.addEventListener('click', async () => {
+  try { await api.openUltraBenefit(button.dataset.ultraBenefit); toast('已在 MuMu 打开 Google 服务'); }
+  catch (error) { toast(error.message, true); }
+}));
+document.querySelectorAll('[data-ultra-action]').forEach(button => button.addEventListener('click', async () => {
+  const action = button.dataset.ultraAction;
+  const name = $('ultra-session').value.trim();
+  const gpu = $('ultra-gpu').value;
+  if (action === 'new' && !window.confirm(`创建 ${gpu} 运行环境 ${name} 并使用 Colab 额度？`)) return;
+  if (action === 'stop' && !window.confirm(`释放运行环境 ${name}？请确认结果已保存。`)) return;
+  const buttons = document.querySelectorAll('[data-ultra-action]');
+  buttons.forEach(item => { item.disabled = true; });
+  $('ultra-action-output').textContent = '正在执行 Colab 命令…';
+  try {
+    $('ultra-action-output').textContent = await api.manageColabSession(action, { name, gpu });
+    await refreshUltra();
+  } catch (error) { $('ultra-action-output').textContent = error.message; toast(error.message, true); }
+  finally { buttons.forEach(item => { item.disabled = false; }); }
+}));
 
 document.querySelectorAll('[data-service-action]').forEach((button) => {
   button.addEventListener('click', () => serviceAction(button.dataset.service, button.dataset.serviceAction));

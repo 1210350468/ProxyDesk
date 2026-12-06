@@ -27,6 +27,12 @@ import { createGeminiAccounts } from './gemini-accounts.js';
 import { createFriendGateway } from './friend-gateway.js';
 import { createAccountRouter } from './account-routing.js';
 import { createAgySwitch } from './agy-switch.js';
+import { getColabUsage, getColabSessions, getGoogleIdentity, getGoogleBillingAccounts, manageColabSession, openUltraBenefit } from './google-ultra.js';
+import { getCreativeBalances } from './creative-entitlements.js';
+import { createGameAssets } from './game-assets.js';
+import { createAgentTasks } from './agent-tasks.js';
+import { createAgentGateway } from './agent-gateway.js';
+import { studioLogin, studioStatus, studioSource } from './studio-provider.js';
 
 const execFileAsync = promisify(execFile);
 const __filename = fileURLToPath(import.meta.url);
@@ -40,6 +46,9 @@ if (captureReadme) {
   app.setPath('userData', isolatedData);
 }
 const runtimeRoot = app.isPackaged ? path.join(process.resourcesPath, 'app') : projectRoot;
+const gameAssets = createGameAssets(path.join(app.getPath('userData'), 'game-assets'));
+const agentTasks = createAgentTasks({ root: path.join(app.getPath('userData'), 'agent-tasks'), music: gameAssets, getProvider, getMusicBalance: async () => (await getCreativeBalances()).music });
+const agentGateway = createAgentGateway({ root: app.getPath('userData'), version: app.getVersion(), tasks: agentTasks, serviceStatus, fetchModels, getQuota, music: gameAssets });
 const servicesRoot = path.resolve(process.env.PROXYDESK_SERVICES_ROOT || path.join(process.env.PORTABLE_EXECUTABLE_DIR || projectRoot, '..'));
 
 const paths = {
@@ -2189,6 +2198,60 @@ function registerIpc() {
   ipcMain.handle('status:get', async () => serviceStatus());
   ipcMain.handle('models:get', async (_event, provider) => fetchModels(provider));
   ipcMain.handle('quota:get', async () => getQuota());
+  ipcMain.handle('ultra:identity', () => getGoogleIdentity());
+  ipcMain.handle('ultra:usage', () => getColabUsage());
+  ipcMain.handle('ultra:sessions', () => getColabSessions());
+  ipcMain.handle('ultra:billing', () => getGoogleBillingAccounts());
+  ipcMain.handle('ultra:creative', async () => {
+    const data = await getCreativeBalances();
+    const historyFile = path.join(app.getPath('userData'), 'ultra-creative-balances.json');
+    let history = [];
+    try { history = JSON.parse(await fsp.readFile(historyFile, 'utf8')); }
+    catch (error) { if (error.code !== 'ENOENT') throw error; }
+    if (!Array.isArray(history)) throw new Error('创作额度记录格式不正确');
+    for (const service of ['flow', 'music']) {
+      const value = data[service];
+      if (value.error || !value.identity) continue;
+      history.push({ service, balance: value.balance, identity: value.identity, checkedAt: value.checkedAt });
+      value.history = history.filter(row => row.service === service && row.identity === value.identity).slice(-10);
+    }
+    await fsp.writeFile(historyFile, JSON.stringify(history.slice(-200), null, 2), 'utf8');
+    return data;
+  });
+  ipcMain.handle('ultra:session-action', (_event, action, options) => manageColabSession(action, options));
+  ipcMain.handle('ultra:open-benefit', (_event, id) => openUltraBenefit(id));
+  ipcMain.handle('assets:list', () => gameAssets.list());
+  ipcMain.handle('agent:info', () => agentGateway.info());
+  ipcMain.handle('agent:studio-status', () => studioStatus());
+  ipcMain.handle('agent:studio-install', async () => {
+    const {stdout} = await execFileAsync('uv.exe',['tool','install','--python','3.13',studioSource],{windowsHide:true,timeout:300000,maxBuffer:2*1024*1024});
+    return {output:stdout, status:await studioStatus()};
+  });
+  ipcMain.handle('agent:studio-login', (_event, service) => studioLogin(service));
+  ipcMain.handle('agent:tasks', () => agentTasks.list());
+  ipcMain.handle('agent:cancel', (_event, id) => agentTasks.cancel(id));
+  ipcMain.handle('agent:mcp-config', () => agentGateway.mcpConfig());
+  ipcMain.handle('agent:install-skill', async (_event, target) => {
+    const locations = { agents: ['.agents','skills'], codex: ['.codex','skills'], claude: ['.claude','skills'] };
+    if (!Object.hasOwn(locations, target)) throw new Error('未知 Agent Skill 安装目标');
+    const destination = path.join(app.getPath('home'), ...locations[target], 'proxydesk');
+    await fsp.mkdir(destination, { recursive: true });
+    await fsp.copyFile(path.join(runtimeRoot,'skills','proxydesk','SKILL.md'), path.join(destination,'SKILL.md'));
+    await fsp.copyFile(path.join(runtimeRoot,'scripts','agent.mjs'), path.join(destination,'agent.mjs'));
+    return destination;
+  });
+  ipcMain.handle('assets:create', (_event, options) => gameAssets.create(options));
+  ipcMain.handle('assets:action', (_event, action, id) => {
+    const methods = { submit: gameAssets.submit, refresh: gameAssets.refresh, download: gameAssets.download, collect: gameAssets.collectDownload };
+    if (!Object.hasOwn(methods, action)) throw new Error('未知的资产任务操作');
+    return methods[action](id);
+  });
+  ipcMain.handle('assets:open-output', async (_event, id) => {
+    const task = await gameAssets.load(id);
+    if (task.status !== 'downloaded' || !task.output) throw new Error('任务尚未保存成品');
+    await fsp.access(task.output);
+    shell.showItemInFolder(task.output);
+  });
   ipcMain.handle('gemini:accounts', async (_event, refreshTier = false) => {
     await ensureAntigravityService();
     return geminiAccounts.accounts(refreshTier === true);
@@ -2303,6 +2366,7 @@ if (singleInstanceLock) {
     if (!captureReadme) {
       await startSearchGateway();
       await friendGateway.init();
+      await agentGateway.start();
     }
     registerIpc();
     await createWindow();
@@ -2318,6 +2382,7 @@ app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', () => {
+  agentGateway.stop();
   if (searchGateway.server) searchGateway.server.close();
   friendGateway.stop();
 });
