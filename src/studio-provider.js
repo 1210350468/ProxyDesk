@@ -22,8 +22,8 @@ export async function studioStatus() {
 
 export async function studioCredits() {
   const text=await run(['credits'],90000);
-  const flow=text.match(/^Flow:\s*([\d,]+) credits \(after the video at (.+)\)$/m);
-  const music=text.match(/^Flow Music:\s*([\d,]+) credits \((.+)\)$/m);
+  const flow=text.match(/^Flow:\s*([\d,]+(?:\.\d+)?) credits \(after the video at ([^\r\n]+)\)\r?$/m);
+  const music=text.match(/^Flow Music:\s*([\d,]+(?:\.\d+)?) credits \(([^\r\n]+)\)\r?$/m);
   if(!music)throw new Error('StudioWright 未返回音乐积分');
   return {flow:flow?{balance:Number(flow[1].replaceAll(',','')),observedAt:flow[2],fresh:false}:{balance:null,fresh:false},music:{balance:Number(music[1].replaceAll(',','')),plan:music[2],checkedAt:new Date().toISOString()}};
 }

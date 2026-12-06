@@ -1,6 +1,6 @@
 # ProxyDesk Agent Gateway
 
-ProxyDesk 1.16.0 在既有本地搜索、模型代理和账号管理功能之外，提供独立的 Agent 资源网关。
+ProxyDesk 提供独立的 Agent 资源网关，连接本地搜索、模型代理、账号管理和创作资源。
 
 ## 接入
 

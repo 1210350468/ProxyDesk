@@ -65,7 +65,7 @@
 
 ## Agent 统一资源服务
 
-ProxyDesk 1.16.0 支持通过 MCP、HTTP API 和独立 CLI 查询模型与会员额度，提交持久化的图片、视频、音乐任务，并管理 Colab 实例。进入「Ultra 权益」可复制 MCP 配置、安装 Agent Skill、查询任务与资产。详见 [Agent Gateway 接入指南](docs/AGENT-GATEWAY.md)。
+ProxyDesk 支持通过 MCP、HTTP API 和独立 CLI 查询模型与会员额度，提交持久化的图片、视频、音乐任务，并管理 Colab 实例。进入「Ultra 权益」可复制 MCP 配置、安装 Agent Skill、查询任务与资产。详见 [Agent Gateway 接入指南](docs/AGENT-GATEWAY.md)。
 
 ## ✨ 核心功能
 
