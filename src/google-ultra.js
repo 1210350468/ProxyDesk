@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { studioNewPage } from './studio-provider.js';
 
 const exec = promisify(execFile);
 const distro = process.env.PROXYDESK_COLAB_DISTRO || 'Ubuntu-24.04';
@@ -18,7 +19,7 @@ const benefitUrls = Object.freeze({
   drive: 'https://drive.google.com/',
   firebase: 'https://studio.firebase.google.com/',
   skills: 'https://skills.google/',
-  flow: 'https://labs.google/fx/tools/flow',
+  flow: 'https://flow.google.com/',
   music: 'https://www.flowmusic.app/',
   genie: 'https://labs.google/fx/projectgenie',
   musicSettings: 'https://www.flowmusic.app/settings',
@@ -89,12 +90,6 @@ export async function manageColabSession(action, options = {}) {
 export async function openUltraBenefit(id) {
   const url = benefitUrls[id];
   if (!url || !Object.hasOwn(benefitUrls, id)) throw new Error('未知的 Google 权益入口');
-  const serial = process.env.PROXYDESK_MUMU_SERIAL || '127.0.0.1:7555';
-  const opts = { windowsHide: true, timeout: 15000, encoding: 'utf8' };
-  await exec('adb', ['connect', serial], opts);
-  const { stdout } = await exec('adb', ['-s', serial, 'get-state'], opts);
-  if (stdout.trim() !== 'device') throw new Error('MuMu 模拟器尚未连接');
-  const result = await exec('adb', ['-s', serial, 'shell', 'am', 'start', '-a', 'android.intent.action.VIEW', '-d', url, '-p', 'com.android.chromium'], opts);
-  if (/Error:|Exception|unable to resolve/i.test(result.stdout + result.stderr)) throw new Error(result.stdout + result.stderr);
+  await studioNewPage(url,true);
   return { ok: true, url };
 }

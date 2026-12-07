@@ -34,7 +34,7 @@ HTTP、MCP 和 CLI 使用同一套工具实现及参数校验。工具列表以�
 
 提交 `task_submit`，指定 `requestId`、`project`、`kind`（`music`、`image`、`video`）、`name`、`prompt`、可选的 `dependsOn` 和 `minMusicBalance`，以及 `approved:true`。同一个请求编号重复提交会返回已有任务；参数变更需要新编号。任务完成后通过 `task_status` 获得本地文件、字节数与 SHA-256，通过 `asset_search` 按项目筛选并使用 `asset_export` 导出。
 
-队列持久化于用户数据目录 `agent-tasks`，ProxyDesk 运行期间按依赖及队列顺序执行任务。默认通过 StudioWright 原生 Chrome 生成图片、视频和音乐，选择 `engine:studio`。需要在 Ultra 权益页安装并分别登录 Flow 与 Flow Music。视频任务需提供 `maxCredits`，由 StudioWright 读取实际价格后决定是否提交。音乐使用 WAV。`studio_status` 查询安装状态，`quota_get` 的 `service:studio` 查询实时音乐余额及最近视频回执记录的 Flow 余额。通过 `engine:mumu-music` 或 `engine:gemini-web` 显式选择原有服务；Gemini Web Proxy 自身重启后可能丢失视频任务。重启时优先恢复有上游编号的任务；提交结果无法确认则标记 `blocked`，禁止自动重复生成。服务端已开始执行的任务当前不能保证取消。
+队列持久化于用户数据目录 `agent-tasks`，ProxyDesk 运行期间按依赖及队列顺序执行任务。默认通过 StudioWright 原生 Chrome 生成图片、视频和音乐，选择 `engine:studio`。需要在 Ultra 权益页安装并分别登录 Flow 与 Flow Music。视频任务需提供 `maxCredits`，由 StudioWright 读取实际价格后决定是否提交。音乐使用 WAV。`studio_status` 查询安装状态；`quota_get` 的 `service:studio` 和 `service:creative` 均通过原生 Chrome 实时读取 Flow 与 Flow Music 账户余额及 Project Genie 会员状态。通过 `engine:mumu-music` 或 `engine:gemini-web` 显式选择原有服务；Gemini Web Proxy 自身重启后可能丢失视频任务。重启时优先恢复有上游编号的任务；提交结果无法确认则标记 `blocked`，禁止自动重复生成。服务端已开始执行的任务当前不能保证取消。
 
 StudioWright 是 MIT 许可的独立开源项目，由其 CLI 控制用户自己登录的 Chrome。安装版本固定为 0.2.13 对应源码提交 `4f260a12d0e2f85d84b6258d67678d7ff79c2dfa`。Windows 需要 uv、Chrome 和可使用的网络环境。服务遵循上游的节流及错误处理规则，未登录时需要用户完成首次授权。ProxyDesk 不迁移浏览器凭据。
 

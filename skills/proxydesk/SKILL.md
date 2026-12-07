@@ -29,7 +29,7 @@ node agent.mjs call asset_export '{"id":"mygame-temple-001","directory":"D:/myga
 
 ## 能力与限制
 
-- 默认 `engine:studio` 通过开源 StudioWright 的本机 Chrome 资料调用 Flow 和 Flow Music。使用桌面 Ultra 权益页面安装并分别登录 Flow 和 Flow Music；调用 `studio_status` 检查安装与登录资料，`quota_get` 的 `service:studio` 查询音乐实时积分及最近视频回执中的 Flow 余额。视频任务必须提供 `maxCredits`，由 StudioWright 检查 Flow 实际价格；音乐输出 WAV，`minMusicBalance` 是提交前余额下限。图片支持参考图文件或服务媒体编号。服务授权及生成结果以实际任务为准。
+- 默认 `engine:studio` 通过开源 StudioWright 的本机 Chrome 资料调用 Flow 和 Flow Music。使用桌面 Ultra 权益页面安装并分别登录 Flow 和 Flow Music；调用 `studio_status` 检查安装与登录资料，`quota_get` 的 `service:studio` 或 `service:creative` 实时查询 Flow 和 Flow Music 账户积分及 Project Genie 会员状态。视频任务必须提供 `maxCredits`，由 StudioWright 检查 Flow 实际价格；音乐输出 WAV，`minMusicBalance` 是提交前余额下限。图片支持参考图文件或服务媒体编号。服务授权及生成结果以实际任务为准。
 - 可显式选择 `engine:mumu-music` 使用已有 MuMu 音乐流程，或 `engine:gemini-web` 使用现有代理的图片、视频模型（先查询真实模型列表）。Project Genie 当前提供会员查询与网页入口。
 - 三维模型和科研计算：使用 `colab_session` 创建实例、`colab_execute` 执行 WSL 内已有的 Python 文件，使用 `colab_transfer` 传输数据和结果。应由用户项目提供真实三维生成程序及依赖。工作结束必须调用 `colab_session` 的 `stop`；执行超时也需要释放实例。此版本不提供独立三维模型生成服务或 GPU 硬额度上限。
 - Cloud 结算与赠金状态通过 `quota_get` 查询；充值及支付需要用户操作。

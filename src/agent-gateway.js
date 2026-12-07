@@ -7,7 +7,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { createMcpExpressApp } from '@modelcontextprotocol/sdk/server/express.js';
 import { getColabUsage, getColabSessions, getGoogleBillingAccounts, manageColabSession, runColab, openUltraBenefit } from './google-ultra.js';
 import { getCreativeBalances } from './creative-entitlements.js';
-import { studioStatus, studioCredits } from './studio-provider.js';
+import { studioStatus } from './studio-provider.js';
 
 const identifier = z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/);
 const session = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/);
@@ -29,7 +29,7 @@ export function createAgentGateway({ root, version, tasks, serviceStatus, fetchM
     {service:'antigravity',mode:'existing-api',tools:['models_list','quota_get']},
     {service:'studiowright',mode:'native-chrome-cli',tools:['studio_status','quota_get','task_submit'],kinds:['image','video','music'],note:'默认创作接口，使用本机独立 Chrome 登录环境和 Flow 会员额度'},
     {service:'gemini-web',mode:'optional-async-tasks',tools:['task_submit'],kinds:['image','video'],note:'仅显式指定 engine=gemini-web，模型可用性需查询'},
-    {service:'flow-music',mode:'async-tasks',tools:['task_submit','music_tasks'],kinds:['music'],note:'MuMu 登录账号的真实会员积分'},
+    {service:'flow-music',mode:'native-chrome-cli',tools:['task_submit','music_tasks'],kinds:['music'],note:'原生 Chrome 已授权账号的会员积分'},
     {service:'colab',mode:'cli',tools:['colab_sessions','colab_session','colab_execute','colab_transfer'],note:'执行用户项目提供的程序，包括三维生成工作流程'},
     {service:'flow',mode:'studio-and-web',tools:['quota_get','service_open','task_submit']},
     {service:'project-genie',mode:'membership-and-web',tools:['quota_get','service_open']},
@@ -39,15 +39,14 @@ export function createAgentGateway({ root, version, tasks, serviceStatus, fetchM
   add('resource_list','列出真实接口能力和本地服务状态。',none,resourceList,true);
   add('studio_status','查询原生 StudioWright CLI 安装及登录资料状态。',none,studioStatus,true);
   add('models_list','读取指定现有代理的真实模型列表。',z.object({provider}),({provider})=>fetchModels(provider),true);
-  add('quota_get','查询指定服务的余额或结算状态。Studio 的 Flow 余额来自最近视频回执，音乐余额实时读取。',z.object({service:z.enum(['colab','creative','studio','cloud','antigravity'])}),async ({service})=>{
-    if(service==='studio')return studioCredits();
+  add('quota_get','实时查询指定服务的余额或结算状态。creative 和 studio 均读取原生 Chrome 的账户信息。',z.object({service:z.enum(['colab','creative','studio','cloud','antigravity'])}),async ({service})=>{
     if(service==='colab')return getColabUsage();
     if(service==='cloud')return getGoogleBillingAccounts();
     if(service==='antigravity')return getQuota();
     const data=await getCreativeBalances();
     return Object.fromEntries(Object.entries(data).map(([name,value])=>{const {identity,...rest}=value;return [name,rest];}));
   },true);
-  add('service_open','在已登录的 MuMu 浏览器中打开会员服务。',z.object({service:z.enum(['benefits','aiStudio','colab','cloud','drive','firebase','skills','flow','music','genie','musicSettings','payments','one','notebooklm','gemini'])}),({service})=>openUltraBenefit(service));
+  add('service_open','在 StudioWright 的原生 Chrome 登录资料中打开会员服务。',z.object({service:z.enum(['benefits','aiStudio','colab','cloud','drive','firebase','skills','flow','music','genie','musicSettings','payments','one','notebooklm','gemini'])}),({service})=>openUltraBenefit(service));
   add('task_submit','提交异步资产任务。默认通过 StudioWright 原生 Chrome；视频必须指定 maxCredits，重复 requestId 返回已有任务。',z.object({requestId:identifier,project:z.string().min(1).max(100),kind:z.enum(['image','video','music']),name:z.string().min(1).max(100),prompt:z.string().min(1).max(4000),engine:z.enum(['studio','gemini-web','mumu-music']).default('studio'),model:z.enum(['nano-banana-2.1','nano-banana-pro','nano-banana-2-lite','omni-flash-1.2','veo-lite','lyria-3.5','lyria-3-pro']).optional(),aspect:z.enum(['16:9','9:16','4:3','3:4','1:1']).optional(),durationSeconds:z.number().int().min(3).max(15).optional(),maxCredits:z.number().int().min(0).optional(),references:z.array(z.string().min(1).max(2048)).max(4).default([]),dependsOn:z.array(identifier).max(32).default([]),minMusicBalance:z.number().int().min(0).default(100),approved:z.literal(true)}).superRefine((input,ctx)=>{
     const invalid=message=>ctx.addIssue({code:'custom',message});
     if(input.engine==='mumu-music'&&input.kind!=='music')invalid('MuMu 旧接口仅支持音乐');

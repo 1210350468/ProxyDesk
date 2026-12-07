@@ -167,9 +167,9 @@ async function refreshCreativeBalances() {
       const data = result[name];
       const detail = $('ultra-' + name + '-detail');
       const balance = $('ultra-' + name + '-balance');
-      if (data.error) { balance.textContent = '未取得余额'; detail.textContent = data.error; continue; }
+      if (data.error) { balance.textContent = name === 'genie' ? '待确认授权' : '未取得余额'; detail.textContent = data.error; continue; }
       balance.textContent = name === 'genie' ? data.membership : `${data.balance.toLocaleString()} 积分`;
-      detail.textContent = [data.membership, data.reset, `查询时间：${new Date(data.checkedAt).toLocaleString()}`].filter(Boolean).join(' · ');
+      detail.textContent = [data.membership, data.reset, '原生 Chrome', `查询时间：${new Date(data.checkedAt).toLocaleString()}`].filter(Boolean).join(' · ');
       if (name !== 'genie') {
         const history = data.history || [];
         $('ultra-' + name + '-history').textContent = history.map((row, i) => {
@@ -2302,7 +2302,7 @@ $('ultra-copy-cli').addEventListener('click', async () => {
   toast('已复制 Colab 命令');
 });
 document.querySelectorAll('[data-ultra-benefit]').forEach(button => button.addEventListener('click', async () => {
-  try { await api.openUltraBenefit(button.dataset.ultraBenefit); toast('已在 MuMu 打开 Google 服务'); }
+  try { await api.openUltraBenefit(button.dataset.ultraBenefit); toast('已在原生 Chrome 打开 Google 服务'); }
   catch (error) { toast(error.message, true); }
 }));
 document.querySelectorAll('[data-ultra-action]').forEach(button => button.addEventListener('click', async () => {

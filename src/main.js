@@ -28,7 +28,7 @@ import { createFriendGateway } from './friend-gateway.js';
 import { createAccountRouter } from './account-routing.js';
 import { createAgySwitch } from './agy-switch.js';
 import { getColabUsage, getColabSessions, getGoogleIdentity, getGoogleBillingAccounts, manageColabSession, openUltraBenefit } from './google-ultra.js';
-import { getCreativeBalances } from './creative-entitlements.js';
+import { getCreativeBalances, getMumuCreativeBalances } from './creative-entitlements.js';
 import { createGameAssets } from './game-assets.js';
 import { createAgentTasks } from './agent-tasks.js';
 import { createAgentGateway } from './agent-gateway.js';
@@ -47,7 +47,7 @@ if (captureReadme) {
 }
 const runtimeRoot = app.isPackaged ? path.join(process.resourcesPath, 'app') : projectRoot;
 const gameAssets = createGameAssets(path.join(app.getPath('userData'), 'game-assets'));
-const agentTasks = createAgentTasks({ root: path.join(app.getPath('userData'), 'agent-tasks'), music: gameAssets, getProvider, getMusicBalance: async () => (await getCreativeBalances()).music });
+const agentTasks = createAgentTasks({ root: path.join(app.getPath('userData'), 'agent-tasks'), music: gameAssets, getProvider, getMusicBalance: async () => (await getMumuCreativeBalances()).music });
 const agentGateway = createAgentGateway({ root: app.getPath('userData'), version: app.getVersion(), tasks: agentTasks, serviceStatus, fetchModels, getQuota, music: gameAssets });
 const servicesRoot = path.resolve(process.env.PROXYDESK_SERVICES_ROOT || path.join(process.env.PORTABLE_EXECUTABLE_DIR || projectRoot, '..'));
 
@@ -2211,8 +2211,8 @@ function registerIpc() {
     if (!Array.isArray(history)) throw new Error('创作额度记录格式不正确');
     for (const service of ['flow', 'music']) {
       const value = data[service];
-      if (value.error || !value.identity) continue;
-      history.push({ service, balance: value.balance, identity: value.identity, checkedAt: value.checkedAt });
+      if (value.error || !value.identity || !Number.isFinite(value.balance)) continue;
+      if(!history.some(row=>row.service===service&&row.identity===value.identity&&row.checkedAt===value.checkedAt))history.push({ service, balance: value.balance, identity: value.identity, checkedAt: value.checkedAt,source:value.source });
       value.history = history.filter(row => row.service === service && row.identity === value.identity).slice(-10);
     }
     await fsp.writeFile(historyFile, JSON.stringify(history.slice(-200), null, 2), 'utf8');

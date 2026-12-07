@@ -1,13 +1,14 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
+import { studioNewPage, studioClosePage } from './studio-provider.js';
 
 const exec = promisify(execFile);
 const adbOptions = { windowsHide: true, timeout: 12000, encoding: 'utf8' };
 const services = {
-  flow: { host: 'flow.google.com', credit: /^([\d,]+) Google Flow credits$/i, menu: 'Google Account:', prefix: true },
-  music: { host: 'www.flowmusic.app', credit: /^([\d,]+) credits$/i, menu: 'Settings menu' },
-  genie: { host: 'labs.google', path: '/fx/projectgenie' }
+  flow: { host: 'flow.google.com', url:'https://flow.google.com/', credit: /^([\d,]+(?:\.\d+)?) Google Flow credits$/i, menu: 'Google Account:', prefix: true },
+  music: { host: 'www.flowmusic.app', url:'https://www.flowmusic.app/library/my-songs', credit: /^([\d,]+(?:\.\d+)?) credits$/i, menu: 'Settings menu' },
+  genie: { host: 'labs.google', url:'https://labs.google/fx/projectgenie', path: '/fx/projectgenie' }
 };
 
 export function connectTab(tab, port) {
@@ -62,10 +63,11 @@ export function connectTab(tab, port) {
   };
 }
 
-const linesExpression = `document.body.innerText.split('\\n').map(s=>s.trim()).filter(s=>/^(?:[\\d,]+ (?:Google Flow )?credits|Resets .+|ULTRA|MEMBER|Browse-only mode.*|Sign in with Google|Privacy Notice)$/i.test(s))`;
+const linesExpression = `document.body?.innerText.split('\\n').map(s=>s.trim()).filter(s=>/^(?:[\\d,]+(?:\\.\\d+)? (?:Google Flow )?credits|Resets .+|ULTRA|MEMBER|Browse-only mode.*|Sign in with Google|Privacy Notice)$/i.test(s)) || []`;
 
 async function queryService(name, spec, tabs, port) {
   const tab = tabs.find(t => {
+    if (t.type !== 'page' || !t.url) return false;
     const url = new URL(t.url);
     return t.type === 'page' && url.protocol === 'https:' && url.hostname === spec.host && (!spec.path || url.pathname === spec.path);
   });
@@ -114,9 +116,65 @@ export async function withCreativeBrowser(handler) {
   }
 }
 
-export async function getCreativeBalances() {
+export async function getMumuCreativeBalances() {
   return withCreativeBrowser(async (tabs, port) => {
     const results = await Promise.allSettled(Object.entries(services).map(([name, spec]) => queryService(name, spec, tabs, port)));
     return Object.fromEntries(Object.keys(services).map((name, i) => [name, results[i].status === 'fulfilled' ? results[i].value : { error: results[i].reason.message }]));
   });
+}
+
+async function queryNativeService(name,spec) {
+  const {tab,port}=await studioNewPage(spec.url);
+  const cdp=connectTab(tab,port);
+  try {
+    let lines=[];
+    let menu;
+    const menuExpression = `Array.from(document.querySelectorAll('[aria-label]')).find(e=>{const v=e.getAttribute('aria-label');return ${spec.prefix ? `v.startsWith(${JSON.stringify(spec.menu)})` : `v===${JSON.stringify(spec.menu)}`}})`;
+    for(let attempt=0;attempt<48;attempt++) {
+      const location=await cdp.evaluate('({host:location.hostname,path:location.pathname})');
+      if(location.host===spec.host&&(!spec.path||location.path===spec.path)){
+        lines=await cdp.evaluate(linesExpression);
+        if(name==='genie') {
+          if(lines.includes('Privacy Notice')) return {error:'请打开 Project Genie 完成首次使用确认',source:'native-chrome'};
+          if(lines.includes('ULTRA')&&!lines.some(line=>line.startsWith('Browse-only mode')))return {membership:'ULTRA',checkedAt:new Date().toISOString(),source:'native-chrome'};
+          if(lines.includes('Sign in with Google'))return {error:'请在原生 Chrome 中登录 Project Genie',source:'native-chrome'};
+        } else {
+          menu=await cdp.evaluate(`(()=>{const e=${menuExpression};if(!e)return null;const r=e.getBoundingClientRect();return r.width>0&&r.height>0?{x:r.x+r.width/2,y:r.y+r.height/2}:null})()`);
+          if(menu)break;
+        }
+      } else if(location.host==='accounts.google.com')return {error:'请在原生 Chrome 中完成该服务的 Google 授权',source:'native-chrome'};
+      await delay(250);
+    }
+    if(name==='genie')throw new Error('Project Genie 未返回可验证的会员状态');
+    if(!menu)throw new Error('未找到已登录账户菜单，请打开服务确认登录');
+    let match=lines.map(line=>line.match(spec.credit)).find(Boolean);
+    if(!match){
+      await cdp.call('Page.bringToFront',{});
+      if(name==='flow')await cdp.evaluate(`(()=>{const e=${menuExpression};if(!e)throw new Error('账户菜单已消失');e.click()})()`);
+      else await cdp.click(menu.x,menu.y);
+      for(let attempt=0;attempt<24;attempt++){
+        lines=await cdp.evaluate(linesExpression);
+        match=lines.map(line=>line.match(spec.credit)).find(Boolean);
+        if(match)break;
+        if(attempt===7&&name==='flow')await cdp.evaluate(`(()=>{const e=${menuExpression};if(e&&e.getAttribute('aria-expanded')==='false')e.click()})()`);
+        await delay(250);
+      }
+    }
+    if(!match)throw new Error('账户菜单未显示可读取的积分余额');
+    const identity=await cdp.evaluate(`(()=>{const e=${menuExpression};return ${name==='flow'?"e?.getAttribute('aria-label')":"e?.innerText.split('\\n')[0]"}||''})()`);
+    return {balance:Number(match[1].replaceAll(',','')),membership:lines.find(line=>/^(ULTRA|MEMBER)$/i.test(line))||null,identity,reset:lines.find(line=>line.startsWith('Resets '))||null,checkedAt:new Date().toISOString(),fresh:true,source:'native-chrome'};
+  } finally {cdp.close();await studioClosePage(tab.id);}
+}
+
+let nativeQuery;
+export async function getCreativeBalances(){
+  if(!nativeQuery)nativeQuery=(async()=>{
+    const data={};
+    for(const [name,spec] of Object.entries(services)){
+      try{data[name]=await queryNativeService(name,spec);}
+      catch(error){data[name]={error:error.message,source:'native-chrome'};}
+    }
+    return data;
+  })().finally(()=>{nativeQuery=undefined;});
+  return nativeQuery;
 }
